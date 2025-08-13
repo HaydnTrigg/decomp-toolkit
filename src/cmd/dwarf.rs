@@ -3,6 +3,9 @@ use std::{
     io::{stdout, Cursor, Read, Write},
     ops::Bound::{Excluded, Unbounded},
     str::from_utf8,
+    fs,
+    fs::File,
+    path::Path,
 };
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -177,6 +180,34 @@ where
         loop {
             match tag.kind {
                 TagKind::Padding => {
+                    // nop
+                }
+                TagKind::MwOverlayBranch => {
+                    // nop
+                }
+                TagKind::CompileUnit => {
+                    let unit = process_compile_unit(tag)?;
+                    if units.contains(&unit.name) {
+                        // log::warn!("Duplicate unit '{}'", unit.name);
+                    } else {
+                        units.push(unit.name.clone());
+                    }
+                    writeln!(w, "Compile unit: {}", unit.name)?;
+                }
+                kind => bail!("Unhandled root tag type {:?}", kind),
+            }
+
+            if let Some(next) = tag.next_sibling(&info.tags) {
+                tag = next;
+            } else {
+                break;
+            }
+        }
+    }
+    if let Some((_, mut tag)) = info.tags.first_key_value() {
+        loop {
+            match tag.kind {
+                TagKind::Padding => {
                     // TODO
                 }
                 TagKind::MwOverlayBranch => {
@@ -207,29 +238,38 @@ where
                     } else {
                         units.push(unit.name.clone());
                     }
-                    writeln!(w, "\n/*\n    Compile unit: {}", unit.name)?;
+                    let mut output_path = unit.name.clone();
+                    output_path = output_path.replace(":\\", "\\");
+                    writeln!(w, "\n/*\n    Output path: {}", output_path)?;
+
+                    if let Some(parent) = Path::new(&output_path).parent() {
+                        fs::create_dir_all(parent)?;
+                    }
+                    let mut f = File::create(output_path)?;
+                    
+                    writeln!(f, "\n/*\n    Compile unit: {}", unit.name)?;
                     if let Some(producer) = unit.producer {
-                        writeln!(w, "    Producer: {producer}")?;
+                        writeln!(f, "    Producer: {producer}")?;
                     }
                     if let Some(comp_dir) = unit.comp_dir {
-                        writeln!(w, "    Compile directory: {comp_dir}")?;
+                        writeln!(f, "    Compile directory: {comp_dir}")?;
                     }
                     if let Some(language) = unit.language {
-                        writeln!(w, "    Language: {language}")?;
+                        writeln!(f, "    Language: {language}")?;
                     }
                     if let (Some(start), Some(end)) = (unit.start_address, unit.end_address) {
-                        writeln!(w, "    Code range: {start:#010X} -> {end:#010X}")?;
+                        writeln!(f, "    Code range: {start:#010X} -> {end:#010X}")?;
                     }
                     if let Some(gcc_srcfile_name_offset) = unit.gcc_srcfile_name_offset {
                         writeln!(
-                            w,
+                            f,
                             "    GCC Source File Name Offset: {gcc_srcfile_name_offset:#010X}"
                         )?;
                     }
                     if let Some(gcc_srcinfo_offset) = unit.gcc_srcinfo_offset {
-                        writeln!(w, "    GCC Source Info Offset: {gcc_srcinfo_offset:#010X}")?;
+                        writeln!(f, "    GCC Source Info Offset: {gcc_srcinfo_offset:#010X}")?;
                     }
-                    writeln!(w, "*/")?;
+                    writeln!(f, "*/")?;
 
                     let mut children = tag.children(&info.tags);
 
@@ -257,7 +297,7 @@ where
                                     e
                                 );
                                 writeln!(
-                                    w,
+                                    f,
                                     "// ERROR: Failed to process tag {:X} ({:?})",
                                     child.key, child.kind
                                 )?;
@@ -268,7 +308,7 @@ where
                             continue;
                         }
                         match tag_type_string(&info, &typedefs, &tag_type, child.is_erased) {
-                            Ok(s) => writeln!(w, "{s}")?,
+                            Ok(s) => writeln!(f, "{s}")?,
                             Err(e) => {
                                 log::error!(
                                     "Failed to emit tag {:X} (unit {}): {}",

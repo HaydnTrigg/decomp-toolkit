@@ -1486,6 +1486,8 @@ pub fn subroutine_def_string(
         }
     }
 
+    write!(out, "\n    todo(\"implement\");")?;
+    writeln!(out, "\n    NOT_IMPLEMENTED();")?;
     writeln!(out, "}}")?;
     Ok(out)
 }
