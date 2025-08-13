@@ -455,22 +455,24 @@ where W: Write + ?Sized {
             } else {
                 split_iter.peek().map(|&(_, _, addr, _)| addr).unwrap_or(0)
             };
-            write!(w, "\t{:<11} start:{:#010X} end:{:#010X}", section.name, addr, end)?;
-            if let Some(align) = split.align {
-                if align != default_section_align(section) as u32 {
-                    write!(w, " align:{align}")?;
+            if addr != end && end > 0 {
+                write!(w, "\t{:<11} start:{:#010X} end:{:#010X}", section.name, addr, end)?;
+                if let Some(align) = split.align {
+                    if align != default_section_align(section) as u32 {
+                        write!(w, " align:{align}")?;
+                    }
                 }
+                if split.common {
+                    write!(w, " common")?;
+                }
+                if let Some(name) = &split.rename {
+                    write!(w, " rename:{name}")?;
+                }
+                if split.skip {
+                    write!(w, " skip")?;
+                }
+                writeln!(w)?;
             }
-            if split.common {
-                write!(w, " common")?;
-            }
-            if let Some(name) = &split.rename {
-                write!(w, " rename:{name}")?;
-            }
-            if split.skip {
-                write!(w, " skip")?;
-            }
-            writeln!(w)?;
         }
     }
     Ok(())

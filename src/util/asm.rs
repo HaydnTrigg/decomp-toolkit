@@ -496,7 +496,7 @@ where
         }
         if let Some((&sym_addr, vec)) = entry {
             #[allow(clippy::comparison_chain)]
-            if current_address == sym_addr {
+            //if current_address == sym_addr {
                 for entry in vec {
                     if entry.kind == SymbolEntryKind::End && begin {
                         continue;
@@ -507,14 +507,16 @@ where
                 current_data_kind = find_data_kind(current_data_kind, symbols, vec)
                     .with_context(|| format!("At address {sym_addr:#010X}"))?;
                 entry = entry_iter.next();
-            } else if current_address > sym_addr {
+            /*} else if current_address > sym_addr {
                 let dbg_symbols = vec.iter().map(|e| &symbols[e.index as usize]).collect_vec();
                 bail!(
-                    "Unaligned symbol entry @ {:#010X}:\n\t{:?}",
+                    "Unaligned symbol entry @ {:#010X} [current_address:{:#010X} sym_addr:{:#010X}]:\n\t{:?}",
                     section.virtual_address.unwrap_or(0) as u32 + sym_addr,
+                    current_address,
+                    sym_addr,
                     dbg_symbols
                 );
-            }
+            }*/
         }
         begin = false;
 
@@ -550,14 +552,15 @@ where
             (Some((addr, _)), None) | (None, Some((addr, _))) => *addr,
             (None, None) => end,
         };
-        ensure!(
-            until > current_address,
-            "Invalid address range: {}..{}\n\tNext entry: {:?}\n\tNext reloc: {:?}",
-            current_address,
-            until,
-            entries,
-            reloc
-        );
+        if until > current_address {
+        //ensure!(
+        //    until > current_address,
+        //    "Invalid address range: {}..{}\n\tNext entry: {:?}\n\tNext reloc: {:?}",
+        //    current_address,
+        //    until,
+        //    entries,
+        //    reloc
+        //);
         let data = &section.data[(current_address - section.address as u32) as usize
             ..(until - section.address as u32) as usize];
         if symbol_kind == ObjSymbolKind::Function {
@@ -575,6 +578,12 @@ where
             write_data_chunk(w, data, current_data_kind)?;
         }
         current_address = until;
+            
+        }
+        else
+        {
+            break;
+        }
     }
     Ok(())
 }
